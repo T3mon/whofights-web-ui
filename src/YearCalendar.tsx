@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { format, isSameMonth } from "date-fns";
 import { useTranslation } from "react-i18next";
+import "./YearCalendar.css";
 import type { EventListItem } from "./types";
 import { colorForPromotion } from "./promotionColors";
 import { getDateLocale, getWeekdayLabels } from "./dateLocale";
