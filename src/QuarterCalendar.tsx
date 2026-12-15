@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { addWeeks, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, startOfMonth } from "date-fns";
 import { useTranslation } from "react-i18next";
+import "./QuarterCalendar.css";
 import type { EventListItem } from "./types";
 import { getDateLocale } from "./dateLocale";
 import { dayKeyInZone, useTimezone } from "./timezone";

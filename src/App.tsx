@@ -1,22 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { format, isWithinInterval } from "date-fns";
 import type { Locale } from "date-fns";
 import { useTranslation } from "react-i18next";
 import "./App.css";
-import "./YearCalendar.css";
-import "./HeatmapCalendar.css";
-import "./QuarterCalendar.css";
 import { fetchEvents, fetchPromotions } from "./api";
-import YearCalendar from "./YearCalendar";
-import HeatmapCalendar from "./HeatmapCalendar";
-import QuarterCalendar from "./QuarterCalendar";
 import PromotionSidebar from "./PromotionSidebar";
+import SearchBar from "./SearchBar";
 import SignInButton from "./SignInButton";
 import Wordmark from "./Wordmark";
-import AccountOverlay from "./AccountOverlay";
 import SiteSettingsButton from "./SiteSettingsButton";
-import SearchBar from "./SearchBar";
-import RankingsPage from "./RankingsPage";
 import { clearSession, loadSession, type Session } from "./auth";
 import { getVisibleRange, isViewingToday, monthsInView, shiftViewDate, type ViewMode } from "./calendarView";
 import { computeSubSeriesByPromotion, filterKeyForEvent, leafKeysForPromotion } from "./eventSeries";
@@ -25,6 +17,12 @@ import { useKeySet } from "./useKeySet";
 import { getDateLocale } from "./dateLocale";
 import { dayKeyInZone, useTimezone, zonedDate } from "./timezone";
 import type { EventListItem, Promotion } from "./types";
+
+const YearCalendar = lazy(() => import("./YearCalendar"));
+const HeatmapCalendar = lazy(() => import("./HeatmapCalendar"));
+const QuarterCalendar = lazy(() => import("./QuarterCalendar"));
+const RankingsPage = lazy(() => import("./RankingsPage"));
+const AccountOverlay = lazy(() => import("./AccountOverlay"));
 
 // /rankings shares the calendar's header (account, settings) but none of its
 // controls. One extra page doesn't earn a router - same approach as
@@ -53,13 +51,16 @@ function App() {
   // viewports on month view instead - the dropdown still lets anyone switch.
   const [viewMode, setViewMode] = useState<ViewMode>(() => (window.innerWidth < 768 ? "month" : "year"));
   const [viewDate, setViewDate] = useState(() => new Date());
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(() => loadSession());
+  const [loading, setLoading] = useState(() => !isRankingsPage || session !== null);
+  const [error, setError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
   useEffect(() => {
+    // /rankings only uses the rankings API — skip fetching events/promotions
+    // unless we're on the calendar page or signed in (AccountOverlay needs them).
+    if (isRankingsPage && !session) return;
     Promise.all([fetchPromotions(), fetchEvents()])
       .then(([promotionsResult, eventsResult]) => {
         setPromotions(promotionsResult);
@@ -71,7 +72,7 @@ function App() {
       })
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
-  }, [setSelectedKeys]);
+  }, [setSelectedKeys, session]);
 
   const subSeriesByPromotion = useMemo(() => computeSubSeriesByPromotion(events), [events]);
 
@@ -186,15 +187,17 @@ function App() {
           </div>
           )}
           {session ? (
-            <AccountOverlay
-              session={session}
-              promotions={promotions}
-              events={events}
-              onSignOut={() => {
-                clearSession();
-                setSession(null);
-              }}
-            />
+            <Suspense fallback={null}>
+              <AccountOverlay
+                session={session}
+                promotions={promotions}
+                events={events}
+                onSignOut={() => {
+                  clearSession();
+                  setSession(null);
+                }}
+              />
+            </Suspense>
           ) : (
             <SignInButton onSignedIn={setSession} />
           )}
@@ -203,7 +206,9 @@ function App() {
 
       {isRankingsPage && (
         <main className="flex-grow-1 rankings-main" style={{ minHeight: 0 }}>
-          <RankingsPage />
+          <Suspense fallback={<p className="text-muted flex-shrink-0">{t("app.loading")}</p>}>
+            <RankingsPage />
+          </Suspense>
         </main>
       )}
 
@@ -228,23 +233,25 @@ function App() {
           </aside>
 
           <main className="flex-grow-1 calendar-main" style={{ minHeight: 0 }}>
-            {viewMode === "year" ? (
-              <YearCalendar
-                year={viewDate.getFullYear()}
-                events={visibleEvents}
-                selectedDay={selectedDay}
-                onSelectDay={setSelectedDay}
-              />
-            ) : viewMode === "quarter" ? (
-              <QuarterCalendar months={monthsInView(viewMode, viewDate)} events={visibleEvents} />
-            ) : (
-              <HeatmapCalendar
-                months={monthsInView(viewMode, viewDate)}
-                events={visibleEvents}
-                selectedDay={selectedDay}
-                onSelectDay={setSelectedDay}
-              />
-            )}
+            <Suspense fallback={<p className="text-muted flex-shrink-0">{t("app.loading")}</p>}>
+              {viewMode === "year" ? (
+                <YearCalendar
+                  year={viewDate.getFullYear()}
+                  events={visibleEvents}
+                  selectedDay={selectedDay}
+                  onSelectDay={setSelectedDay}
+                />
+              ) : viewMode === "quarter" ? (
+                <QuarterCalendar months={monthsInView(viewMode, viewDate)} events={visibleEvents} />
+              ) : (
+                <HeatmapCalendar
+                  months={monthsInView(viewMode, viewDate)}
+                  events={visibleEvents}
+                  selectedDay={selectedDay}
+                  onSelectDay={setSelectedDay}
+                />
+              )}
+            </Suspense>
           </main>
         </div>
       )}

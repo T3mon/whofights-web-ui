@@ -15,11 +15,8 @@ interface SearchBarProps {
 
 const MAX_RESULTS = 8;
 
-// Searches the full event list regardless of the sidebar's current
-// promotion filter - the point of search is to find something even if
-// you've filtered it out, not just what's already showing.
-function matchesQuery(event: EventListItem, query: string): boolean {
-  const haystack = [
+function buildHaystack(event: EventListItem): string {
+  return [
     event.title,
     event.promotion.name,
     event.promotion.code,
@@ -31,7 +28,6 @@ function matchesQuery(event: EventListItem, query: string): boolean {
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
-  return haystack.includes(query);
 }
 
 export default function SearchBar({ events, onJumpToEvent }: SearchBarProps) {
@@ -59,14 +55,24 @@ export default function SearchBar({ events, onJumpToEvent }: SearchBarProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open]);
 
-  // Search is for finding what's coming, so past cards don't compete for the
-  // handful of result slots.
+  // Pre-index lowercase haystacks only when search is open, sorted once by start time.
   const upcoming = useUpcomingEvents(events, timeZone);
+  const indexed = useMemo(
+    () => (open ? sortByStart(upcoming).map((event) => ({ event, haystack: buildHaystack(event) })) : []),
+    [open, upcoming],
+  );
   const results = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
     if (!trimmed) return [];
-    return sortByStart(upcoming.filter((event) => matchesQuery(event, trimmed))).slice(0, MAX_RESULTS);
-  }, [upcoming, query]);
+    const hits: EventListItem[] = [];
+    for (const item of indexed) {
+      if (item.haystack.includes(trimmed)) {
+        hits.push(item.event);
+        if (hits.length === MAX_RESULTS) break;
+      }
+    }
+    return hits;
+  }, [indexed, query]);
 
   function close() {
     setQuery("");
